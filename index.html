@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Solar O&amp;M Dashboard</title>
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=IBM+Plex+Serif:wght@400;500;600&display=swap" rel="stylesheet"/>
+<!-- Tabler Icons -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css"/>
+<!-- Chart.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<!-- Leaflet map -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+:root {
+  --green:   #1D9E75;
+  --green-lt:#EAF3DE;
+  --green-dk:#3B6D11;
+  --blue:    #185FA5;
+  --amber:   #EF9F27;
+  --red:     #E24B4A;
+  --bg:      #F5F5F2;
+  --surface: #FFFFFF;
+  --border:  rgba(0,0,0,0.08);
+  --text:    #1A1A18;
+  --muted:   #6B6B63;
+  --mono:    'IBM Plex Serif', 'Georgia', serif;
+  --sans:    'DM Sans', sans-serif;
+  --r:       10px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);font-size:13px;min-height:100vh}
+
+.shell{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+.sidebar{background:var(--surface);border-right:1px solid var(--border);padding:24px 0;display:flex;flex-direction:column}
+.logo{padding:0 20px 24px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border);margin-bottom:16px}
+.logo-icon{width:36px;height:36px;background:var(--green);border-radius:8px;display:grid;place-items:center;color:#fff;font-size:18px}
+.logo-text{font-size:14px;font-weight:600;line-height:1.2}
+.logo-sub{font-size:11px;color:var(--muted);font-weight:400}
+.nav-label{font-size:10px;font-weight:600;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;padding:0 20px 8px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 20px;cursor:pointer;color:var(--muted);font-size:13px;font-weight:500;transition:all .15s}
+.nav-item:hover,.nav-item.active{background:var(--green-lt);color:var(--green-dk)}
+.nav-item.active{border-right:2px solid var(--green)}
+.nav-item i{font-size:16px}
+.sidebar-foot{margin-top:auto;padding:16px 20px;border-top:1px solid var(--border);font-size:11px;color:var(--muted)}
+.dot-live{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;margin-right:5px;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+.main{padding:28px;overflow:auto}
+.page{display:none}.page.active{display:block}
+
+.topbar{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:24px}
+.page-title{font-size:20px;font-weight:600;letter-spacing:-.02em}
+.page-sub{font-size:12px;color:var(--muted);margin-top:3px}
+.refresh-btn{display:flex;align-items:center;gap:6px;padding:7px 14px;background:var(--surface);border:1px solid var(--border);border-radius:7px;cursor:pointer;font-size:12px;font-weight:500;color:var(--muted);font-family:var(--sans);transition:all .15s}
+.refresh-btn:hover{border-color:var(--green);color:var(--green)}
+
+.section-label{font-size:10px;font-weight:600;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px}
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:24px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px 18px}
+.kpi-label{font-size:11px;color:var(--muted);margin-bottom:6px;display:flex;align-items:center;gap:5px}
+.kpi-value{font-size:24px;font-weight:600;letter-spacing:-.03em;font-family:var(--mono);line-height:1}
+.kpi-unit{font-size:13px;font-weight:400;margin-left:2px}
+.kpi-badge{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:600;padding:2px 7px;border-radius:99px;margin-top:6px}
+.up{background:#EAF3DE;color:#3B6D11}.down{background:#FDEAEA;color:#A32D2D}.neutral{background:#F0F0EC;color:var(--muted)}
+
+.charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:24px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:18px 20px}
+.card-title{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:14px;display:flex;align-items:center;gap:6px}
+.legend{display:flex;gap:14px;margin-bottom:10px}
+.leg{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--muted)}
+.leg-dot{width:9px;height:9px;border-radius:2px}
+
+.map-wrap{grid-column:span 2;height:420px;border-radius:var(--r);overflow:hidden;position:relative}
+#map{height:100%;width:100%}
+
+.sites-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:24px}
+.site-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px}
+.site-name{font-size:13px;font-weight:600;margin-bottom:2px}
+.site-loc{font-size:11px;color:var(--muted);margin-bottom:12px;display:flex;align-items:center;gap:4px}
+.site-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.site-stat{background:var(--bg);border-radius:6px;padding:8px 10px}
+.site-stat-label{font-size:10px;color:var(--muted);margin-bottom:2px}
+.site-stat-value{font-size:13px;font-weight:600;font-family:var(--mono)}
+.progress-wrap{margin-top:10px}
+.progress-label{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-bottom:4px}
+.progress-bg{background:var(--bg);border-radius:99px;height:5px}
+.progress-fill{height:5px;border-radius:99px;background:var(--green);transition:width .6s}
+
+.data-table{width:100%;border-collapse:collapse;font-size:12px}
+.data-table th{text-align:left;padding:8px 12px;color:var(--muted);font-weight:500;border-bottom:1px solid var(--border);font-size:11px}
+.data-table td{padding:9px 12px;border-bottom:1px solid var(--border);color:var(--text)}
+.data-table tr:last-child td{border:none}
+.data-table tbody tr:hover{background:#FAFAF8}
+
+.alltime-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px}
+.alltime-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:22px 24px;text-align:center}
+.alltime-icon{font-size:28px;color:var(--green);margin-bottom:8px}
+.alltime-value{font-size:32px;font-weight:600;font-family:var(--mono);letter-spacing:-.04em}
+.alltime-label{font-size:11px;color:var(--muted);margin-top:4px}
+
+#loader{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:999;transition:opacity .4s}
+#loader.hide{opacity:0;pointer-events:none}
+.spinner{width:36px;height:36px;border:3px solid var(--border);border-top-color:var(--green);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.mono{font-family:var(--mono)}
+</style>
+</head>
+<body>
+
+<div id="loader"><div class="spinner"></div></div>
+
+<div class="shell">
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="logo-icon"><i class="ti ti-solar-panel"></i></div>
+      <div><div class="logo-text">Solar O&amp;M</div><div class="logo-sub">Portfolio Dashboard</div></div>
+    </div>
+    <div class="nav-label">Overview</div>
+    <div class="nav-item active" data-page="overview"><i class="ti ti-layout-dashboard"></i>Dashboard</div>
+    <div class="nav-item" data-page="sites"><i class="ti ti-map-pin"></i>Sites</div>
+    <div class="nav-item" data-page="monthly"><i class="ti ti-calendar-stats"></i>Monthly</div>
+    <div class="nav-item" data-page="alltime"><i class="ti ti-history"></i>All-Time Stats</div>
+    <div class="sidebar-foot"><span class="dot-live"></span>Live · Updated <span id="updated-time">—</span></div>
+  </aside>
+
+  <main class="main">
+
+    <!-- ═══ Dashboard ═══ -->
+    <div class="page active" id="page-overview">
+      <div class="topbar">
+        <div><div class="page-title">Portfolio Overview</div><div class="page-sub">All PPA's sites · Thailand</div></div>
+        <button class="refresh-btn" onclick="loadData()"><i class="ti ti-refresh"></i> Refresh</button>
+      </div>
+      <div class="section-label">Portfolio KPIs — Current Month</div>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label"><i class="ti ti-bolt"></i> Total Generated</div>
+          <div class="kpi-value" id="kpi-gen">—<span class="kpi-unit">kWh</span></div>
+          <div id="kpi-gen-badge"></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label"><i class="ti ti-target"></i> vs Target</div>
+          <div class="kpi-value" id="kpi-pct">—<span class="kpi-unit">%</span></div>
+          <div id="kpi-pct-badge"></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label"><i class="ti ti-currency-baht"></i> Monthly Revenue</div>
+          <div class="kpi-value" id="kpi-rev">—<span class="kpi-unit">THB</span></div>
+          <div id="kpi-rev-badge"></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label"><i class="ti ti-building-factory"></i> Installed Capacity</div>
+          <div class="kpi-value" id="kpi-cap">—<span class="kpi-unit">kWp</span></div>
+          <div class="kpi-badge neutral" id="kpi-cap-sites">— sites</div>
+        </div>
+      </div>
+      <div class="charts-grid">
+        <div class="card map-wrap">
+          <div id="map"></div>
+        </div>
+        <div class="card">
+          <div class="card-title"><i class="ti ti-chart-bar"></i>Monthly Generation vs Target (kWh)</div>
+          <div class="legend">
+            <div class="leg"><div class="leg-dot" style="background:var(--green)"></div>Actual</div>
+            <div class="leg"><div class="leg-dot" style="background:#D3D1C7"></div>Target</div>
+          </div>
+          <div style="height:200px"><canvas id="genChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title"><i class="ti ti-chart-line"></i>Monthly Revenue (THB)</div>
+          <div class="legend">
+            <div class="leg"><div class="leg-dot" style="background:var(--blue)"></div>Revenue</div>
+          </div>
+          <div style="height:200px"><canvas id="revChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ Sites ═══ -->
+    <div class="page" id="page-sites">
+      <div class="topbar">
+        <div><div class="page-title">Site Details</div><div class="page-sub">Individual site performance</div></div>
+        <button class="refresh-btn" onclick="loadData()"><i class="ti ti-refresh"></i> Refresh</button>
+      </div>
+      <div class="sites-grid" id="sites-grid"></div>
+    </div>
+
+    <!-- ═══ Monthly ═══ -->
+    <div class="page" id="page-monthly">
+      <div class="topbar">
+        <div><div class="page-title">Monthly Summary</div><div class="page-sub">All sites combined</div></div>
+        <button class="refresh-btn" onclick="loadData()"><i class="ti ti-refresh"></i> Refresh</button>
+      </div>
+      <div class="card">
+        <div class="card-title"><i class="ti ti-table"></i>Month-by-Month Performance</div>
+        <table class="data-table" id="monthly-table">
+          <thead><tr>
+            <th>Month</th>
+            <th>Energy Generated (kWh)</th>
+            <th>Energy Target (kWh)</th>
+            <th>Achievement</th>
+            <th>Revenue (THB)</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ═══ All-Time ═══ -->
+    <div class="page" id="page-alltime">
+      <div class="topbar">
+        <div><div class="page-title">All-Time Statistics</div><div class="page-sub">Cumulative portfolio performance</div></div>
+        <button class="refresh-btn" onclick="loadData()"><i class="ti ti-refresh"></i> Refresh</button>
+      </div>
+      <div class="alltime-grid">
+        <div class="alltime-card">
+          <div class="alltime-icon"><i class="ti ti-bolt"></i></div>
+          <div class="alltime-value" id="at-energy">—</div>
+          <div class="alltime-label">Total Energy Generated (kWh)</div>
+        </div>
+        <div class="alltime-card">
+          <div class="alltime-icon"><i class="ti ti-currency-baht"></i></div>
+          <div class="alltime-value" id="at-revenue">—</div>
+          <div class="alltime-label">Total Revenue (THB)</div>
+        </div>
+        <div class="alltime-card">
+          <div class="alltime-icon"><i class="ti ti-leaf"></i></div>
+          <div class="alltime-value" id="at-co2">—</div>
+          <div class="alltime-label">CO₂ Avoided (tCO₂)</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title"><i class="ti ti-chart-area"></i>Cumulative Energy Generated (kWh)</div>
+        <div style="height:260px"><canvas id="cumulChart"></canvas></div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ── Navigation ───────────────────────────────────────────────────
+document.querySelectorAll('.nav-item').forEach(el => {
+  el.addEventListener('click', () => {
+    document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(x => x.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById('page-' + el.dataset.page).classList.add('active');
+  });
+});
+
+// ── Charts ───────────────────────────────────────────────────────
+let genChart, revChart, cumulChart;
+
+function initCharts() {
+  const ctx1 = document.getElementById('genChart').getContext('2d');
+  const ctx2 = document.getElementById('revChart').getContext('2d');
+  const ctx3 = document.getElementById('cumulChart').getContext('2d');
+
+  genChart = new Chart(ctx1, {
+    type: 'bar',
+    data: { labels: [], datasets: [
+      { label: 'Actual', data: [], backgroundColor: '#1D9E75', borderRadius: 4 },
+      { label: 'Target', data: [], backgroundColor: '#D3D1C7', borderRadius: 4 }
+    ]},
+    options: baseBarOpts('kWh')
+  });
+
+  revChart = new Chart(ctx2, {
+    type: 'line',
+    data: { labels: [], datasets: [
+      { label: 'Revenue', data: [], borderColor: '#185FA5', backgroundColor: 'rgba(24,95,165,0.07)',
+        tension: 0.4, fill: true, pointBackgroundColor: '#185FA5', pointRadius: 4 }
+    ]},
+    options: baseLineOpts('THB')
+  });
+
+  cumulChart = new Chart(ctx3, {
+    type: 'line',
+    data: { labels: [], datasets: [
+      { label: 'Cumulative kWh', data: [], borderColor: '#1D9E75', backgroundColor: 'rgba(29,158,117,0.08)',
+        tension: 0.4, fill: true, pointBackgroundColor: '#1D9E75', pointRadius: 3 }
+    ]},
+    options: baseLineOpts('kWh')
+  });
+}
+
+function baseBarOpts(unit) {
+  return {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { callbacks: {
+      label: ctx => ctx.dataset.label + ': ' + fmtNum(ctx.raw) + ' ' + unit
+    }}},
+    scales: {
+      x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+      y: { grid: { color: 'rgba(0,0,0,0.05)' }, ticks: { font: { size: 11 }, callback: v => fmtNum(v) } }
+    }
+  };
+}
+
+function baseLineOpts(unit) {
+  return {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { callbacks: {
+      label: ctx => ctx.dataset.label + ': ' + fmtNum(ctx.raw) + ' ' + unit
+    }}},
+    scales: {
+      x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+      y: { grid: { color: 'rgba(0,0,0,0.05)' }, ticks: { font: { size: 11 }, callback: v => fmtNum(v) } }
+    }
+  };
+}
+
+// ── Leaflet Map + Static RainViewer Screenshot ───────────────────
+let leafletMap, markersLayer, radarLayer;
+
+function initMap() {
+  leafletMap = L.map('map', { zoomControl: true, scrollWheelZoom: true, maxZoom: 10 })
+    .setView([13.0, 101.0], 4.5);
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© OpenStreetMap © CARTO',
+    maxZoom: 18
+  }).addTo(leafletMap);
+
+  markersLayer = L.layerGroup().addTo(leafletMap);
+
+  // Load static latest RainViewer radar screenshot
+  setTimeout(loadRainViewerStatic, 1200);
+}
+
+function loadRainViewerStatic() {
+  google.script.run
+    .withSuccessHandler(frame => {
+      if (!frame) return;
+
+      if (radarLayer) {
+        leafletMap.removeLayer(radarLayer);
+      }
+
+      radarLayer = L.tileLayer(
+        `${frame.host}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`,
+        {
+          opacity: 0.45,
+          attribution: '© RainViewer',
+          zIndex: 2,
+          maxZoom: 10
+        }
+      ).addTo(leafletMap);
+
+      bringMarkersToFront();
+    })
+    .withFailureHandler(err => {
+      console.warn('RainViewer unavailable:', err);
+    })
+    .getRainViewerLatestFrame();
+}
+
+function bringMarkersToFront() {
+  if (!markersLayer) return;
+
+  markersLayer.eachLayer(layer => {
+    if (layer.bringToFront) {
+      layer.bringToFront();
+    }
+  });
+}
+
+function updateMap(sites) {
+  markersLayer.clearLayers();
+  if (!sites.length) return;
+
+  const greenIcon = L.divIcon({
+    html: '<div style="width:14px;height:14px;background:#1D9E75;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.3)"></div>',
+    className: '',
+    iconSize: [14, 14],
+    iconAnchor: [7, 7]
+  });
+
+  sites.forEach(s => {
+    if (!s.lat || !s.lng) return;
+
+    const pct = s.target > 0 ? Math.round(s.generated / s.target * 100) : 0;
+
+    const pop = `
+      <div style="font-family:'DM Sans',sans-serif;min-width:180px">
+        <div style="font-weight:600;font-size:13px;margin-bottom:6px">${s.name}</div>
+        <div style="color:#6B6B63;font-size:11px;margin-bottom:8px">${s.location}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11px">
+          <div><div style="color:#6B6B63">Generated</div><div style="font-weight:600">${fmtNum(s.generated)} kWh</div></div>
+          <div><div style="color:#6B6B63">Target</div><div style="font-weight:600">${fmtNum(s.target)} kWh</div></div>
+          <div><div style="color:#6B6B63">Revenue</div><div style="font-weight:600">${fmtNum(Math.round(s.revenue))} THB</div></div>
+          <div><div style="color:#6B6B63">Achievement</div><div style="font-weight:600;color:${pct>=100?'#1D9E75':pct>=80?'#EF9F27':'#E24B4A'}">${pct}%</div></div>
+        </div>
+      </div>`;
+
+    L.marker([s.lat, s.lng], { icon: greenIcon })
+      .bindPopup(pop, { maxWidth: 220 })
+      .addTo(markersLayer);
+  });
+
+  bringMarkersToFront();
+}
+
+// ── Data load ────────────────────────────────────────────────────
+function loadData() {
+  google.script.run
+    .withSuccessHandler(render)
+    .withFailureHandler(err => {
+      console.error(err);
+      render(getDemoData());
+    })
+    .getDashboardData();
+}
+
+function render(data) {
+  const { sites, monthly, alltime } = data;
+  const now = new Date();
+  document.getElementById('updated-time').textContent =
+    now.toLocaleString('en-GB', { month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  renderKPIs(sites);
+  renderCharts(monthly);
+  renderSites(sites);
+  renderMonthlyTable(monthly);
+  renderAllTime(alltime, monthly);
+  updateMap(sites);
+  document.getElementById('loader').classList.add('hide');
+}
+
+function renderKPIs(sites) {
+  const totalGen = sites.reduce((a, s) => a + s.generated, 0);
+  const totalTarget = sites.reduce((a, s) => a + s.target, 0);
+  const totalRev = sites.reduce((a, s) => a + s.revenue, 0);
+  const totalCap = sites.reduce((a, s) => a + s.capacity, 0);
+  const pct = totalTarget > 0 ? Math.round(totalGen / totalTarget * 100) : 0;
+
+  document.getElementById('kpi-gen').innerHTML = fmtNum(Math.round(totalGen)) + '<span class="kpi-unit">kWh</span>';
+  document.getElementById('kpi-pct').innerHTML = pct + '<span class="kpi-unit">%</span>';
+  document.getElementById('kpi-rev').innerHTML = fmtNum(Math.round(totalRev)) + '<span class="kpi-unit">THB</span>';
+  document.getElementById('kpi-cap').innerHTML = fmtNum(totalCap) + '<span class="kpi-unit">kWp</span>';
+  document.getElementById('kpi-cap-sites').textContent = sites.length + ' sites';
+
+  const pctBadge = document.getElementById('kpi-pct-badge');
+  pctBadge.innerHTML = `<div class="kpi-badge ${pct>=100?'up':pct>=80?'neutral':'down'}">${pct>=100?'▲ On target':pct>=80?'Near target':'▼ Below target'}</div>`;
+}
+
+function renderCharts(monthly) {
+  const labels = monthly.map(m => fmtMonth(m.month));
+  genChart.data.labels = labels;
+  genChart.data.datasets[0].data = monthly.map(m => m.generated);
+  genChart.data.datasets[1].data = monthly.map(m => m.target);
+  genChart.update();
+  revChart.data.labels = labels;
+  revChart.data.datasets[0].data = monthly.map(m => m.revenue);
+  revChart.update();
+}
+
+function renderSites(sites) {
+  const grid = document.getElementById('sites-grid');
+  grid.innerHTML = sites.map(s => {
+    const pct = s.target > 0 ? Math.min(Math.round(s.generated / s.target * 100), 100) : 0;
+    const barColor = pct >= 100 ? '#1D9E75' : pct >= 80 ? '#EF9F27' : '#E24B4A';
+    return `
+    <div class="site-card">
+      <div class="site-name">${s.name}</div>
+      <div class="site-loc"><i class="ti ti-map-pin" style="font-size:11px"></i>${s.location}</div>
+      <div class="site-stats">
+        <div class="site-stat">
+          <div class="site-stat-label">Generated</div>
+          <div class="site-stat-value">${fmtNum(Math.round(s.generated))}</div>
+          <div style="font-size:10px;color:var(--muted)">kWh</div>
+        </div>
+        <div class="site-stat">
+          <div class="site-stat-label">Target</div>
+          <div class="site-stat-value">${fmtNum(Math.round(s.target))}</div>
+          <div style="font-size:10px;color:var(--muted)">kWh</div>
+        </div>
+        <div class="site-stat">
+          <div class="site-stat-label">Capacity</div>
+          <div class="site-stat-value">${fmtNum(s.capacity)}</div>
+          <div style="font-size:10px;color:var(--muted)">kWp</div>
+        </div>
+        <div class="site-stat">
+          <div class="site-stat-label">Revenue</div>
+          <div class="site-stat-value">${fmtNum(Math.round(s.revenue))}</div>
+          <div style="font-size:10px;color:var(--muted)">THB</div>
+        </div>
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-label">
+          <span>Achievement</span>
+          <span style="color:${barColor};font-weight:600">${pct}%</span>
+        </div>
+        <div class="progress-bg">
+          <div class="progress-fill" style="width:${pct}%;background:${barColor}"></div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderMonthlyTable(monthly) {
+  const tbody = document.querySelector('#monthly-table tbody');
+  tbody.innerHTML = monthly.map(m => {
+    const pct = m.target > 0 ? Math.round(m.generated / m.target * 100) : 0;
+    const col = pct >= 100 ? '#1D9E75' : pct >= 80 ? '#EF9F27' : '#E24B4A';
+    return `<tr>
+      <td class="mono">${fmtMonth(m.month)}</td>
+      <td class="mono">${fmtNum(Math.round(m.generated))}</td>
+      <td class="mono">${fmtNum(Math.round(m.target))}</td>
+      <td><span style="color:${col};font-weight:600;font-family:var(--mono)">${pct}%</span></td>
+      <td class="mono">${fmtNum(Math.round(m.revenue))}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderAllTime(at, monthly) {
+  document.getElementById('at-energy').textContent = fmtNum(Math.round(at.totalEnergy || 0));
+  document.getElementById('at-revenue').textContent = fmtNum(Math.round(at.totalRevenue || 0));
+  document.getElementById('at-co2').textContent = fmtNum(Math.round(at.co2Avoided || 0));
+  let cum = 0;
+  const labels = monthly.map(m => fmtMonth(m.month));
+  const cumData = monthly.map(m => { cum += m.generated; return Math.round(cum); });
+  cumulChart.data.labels = labels;
+  cumulChart.data.datasets[0].data = cumData;
+  cumulChart.update();
+}
+
+// ── Helpers ──────────────────────────────────────────────────────
+function fmtNum(n) {
+  return n.toLocaleString('en-US');
+}
+
+function fmtMonth(raw) {
+  if (/^[A-Za-z]{3}\s\d{4}$/.test(String(raw).trim())) return String(raw).trim();
+  const d = new Date(raw);
+  if (!isNaN(d)) return d.toLocaleString('en-GB', { month: 'short', year: 'numeric' });
+  return String(raw);
+}
+
+// ── Demo data ─────────────────────────────────────────────────────
+function getDemoData() {
+  const sites = [
+    { name:'Chiang Mai Solar 1', location:'Chiang Mai',        lat:18.79, lng:98.98,  capacity:5000,  generated:4200000,  target:4500000,  revenue:3150000  },
+    { name:'Korat Farm',         location:'Nakhon Ratchasima', lat:14.97, lng:102.10, capacity:12000, generated:10800000, target:10500000, revenue:8100000  },
+    { name:'Rayong Plant',       location:'Rayong',            lat:12.68, lng:101.28, capacity:8000,  generated:6500000,  target:8000000,  revenue:4875000  },
+    { name:'Chonburi BESS+PV',  location:'Chonburi',          lat:13.36, lng:100.99, capacity:3000,  generated:2900000,  target:2800000,  revenue:2175000  },
+    { name:'Suphan Buri Farm',   location:'Suphan Buri',       lat:14.47, lng:100.12, capacity:6000,  generated:5800000,  target:5500000,  revenue:4350000  },
+    { name:'Phetchabun Alpha',   location:'Phetchabun',        lat:16.42, lng:101.16, capacity:5000,  generated:4900000,  target:4800000,  revenue:3675000  },
+    { name:'Surat Thani PV',     location:'Surat Thani',       lat:9.14,  lng:99.33,  capacity:4000,  generated:3700000,  target:3800000,  revenue:2775000  },
+    { name:'Udon Thani Farm',    location:'Udon Thani',        lat:17.41, lng:102.79, capacity:7000,  generated:6200000,  target:6500000,  revenue:4650000  },
+    { name:'Lopburi Solar',      location:'Lopburi',           lat:14.80, lng:100.61, capacity:9000,  generated:8800000,  target:8500000,  revenue:6600000  }
+  ];
+  const months = ['Jan 2025','Feb 2025','Mar 2025','Apr 2025','May 2025','Jun 2025',
+                  'Jul 2025','Aug 2025','Sep 2025','Oct 2025','Nov 2025','Dec 2025',
+                  'Jan 2026','Feb 2026','Mar 2026','Apr 2026'];
+  const monthly = months.map(m => ({
+    month: m,
+    generated: 48000000 + Math.round((Math.random()-.4)*6000000),
+    target: 50000000,
+    revenue: 36000000 + Math.round((Math.random()-.4)*4000000)
+  }));
+  const alltime = {
+    totalEnergy: 780000000,
+    totalRevenue: 585000000,
+    co2Avoided: 421200,
+    since: '2022'
+  };
+  return { sites, monthly, alltime };
+}
+
+// ── Init ─────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  initCharts();
+  initMap();
+  loadData();
+});
+</script>
+</body>
+</html>

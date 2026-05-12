@@ -1,0 +1,137 @@
+// ============================================================
+//  Solar O&M Dashboard — Google Apps Script Backend
+//  File: Code.gs
+// ============================================================
+
+const SS = SpreadsheetApp.getActiveSpreadsheet();
+
+// ── Sheet name constants (MUST match your Google Sheets tab names exactly) ──
+const SHEET_SITES   = "SITES";
+const SHEET_MONTHLY = "MONTHLY";
+const SHEET_ALLTIME = "ALLTIME";
+
+// ── Serve the Web App ──────────────────────────────────────────────────────
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile("index")
+    .setTitle("RMAE's Dashboard")
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+// ── Read all data and return as one JSON object ────────────────────────────
+function getDashboardData() {
+  return {
+    sites:   getSitesData(),
+    monthly: getMonthlyData(),
+    alltime: getAllTimeData()
+  };
+}
+
+// ── SITES sheet ────────────────────────────────────────────────────────────
+// Row 1 = header row (do not edit)
+// Columns:
+//   A: Name              – Site name (e.g. "Korat Solar Farm")
+//   B: Location          – Province / city name
+//   C: Lat               – Latitude  (decimal, e.g. 14.97)
+//   D: Lng               – Longitude (decimal, e.g. 102.10)
+//   E: Installed Capacity – kWp (number, e.g. 5000)
+//   F: Energy Generated  – kWh this month (number)
+//   G: Energy Target     – kWh target this month (number)
+//   H: Monthly Revenue   – THB this month (number)
+function getSitesData() {
+  const sheet = SS.getSheetByName(SHEET_SITES);
+  if (!sheet) return [];
+  const rows = sheet.getDataRange().getValues();
+  rows.shift(); // remove header
+  return rows
+    .filter(r => r[0] !== "")
+    .map(r => ({
+      name:      r[0],
+      location:  r[1],
+      lat:       parseFloat(r[2]) || 0,
+      lng:       parseFloat(r[3]) || 0,
+      capacity:  parseFloat(r[4]) || 0,
+      generated: parseFloat(r[5]) || 0,
+      target:    parseFloat(r[6]) || 0,
+      revenue:   parseFloat(r[7]) || 0
+    }));
+}
+
+// ── MONTHLY sheet ──────────────────────────────────────────────────────────
+// Row 1 = header row (do not edit)
+// Columns:
+//   A: Month             – e.g. "Jan 2025" (text)
+//   B: Energy Generated  – Total kWh all sites (number)
+//   C: Energy Target     – Total kWh target all sites (number)
+//   D: Revenue           – Total THB all sites (number)
+function getMonthlyData() {
+  const sheet = SS.getSheetByName(SHEET_MONTHLY);
+  if (!sheet) return [];
+  const rows = sheet.getDataRange().getValues();
+  rows.shift();
+  return rows
+    .filter(r => r[0] !== "")
+    .map(r => ({
+      month:     String(r[0]),
+      generated: parseFloat(r[1]) || 0,
+      target:    parseFloat(r[2]) || 0,
+      revenue:   parseFloat(r[3]) || 0
+    }));
+}
+
+// ── ALLTIME sheet ──────────────────────────────────────────────────────────
+// Row 1 = header row (do not edit)
+// Row 2 = cumulative values
+// Columns:
+//   A: Total Energy Generated – kWh (number)
+//   B: Total Revenue          – THB (number)
+//   C: CO2 Avoided            – tCO2 (number)
+//   D: Operating Since        – e.g. "2022" (text)
+function getAllTimeData() {
+  const sheet = SS.getSheetByName(SHEET_ALLTIME);
+  if (!sheet) return {};
+  const rows = sheet.getDataRange().getValues();
+  if (rows.length < 2) return {};
+  const r = rows[1];
+  return {
+    totalEnergy:  parseFloat(r[0]) || 0,
+    totalRevenue: parseFloat(r[1]) || 0,
+    co2Avoided:   parseFloat(r[2]) || 0,
+    since:        String(r[3] || "")
+  };
+}
+
+// ── RainViewer Static Radar ─────────────────────────────────────
+function getRainViewerLatestFrame() {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get("rainviewer_latest");
+
+  if (cached) {
+    return JSON.parse(cached);
+  }
+
+  const url = "https://api.rainviewer.com/public/weather-maps.json";
+
+  const response = UrlFetchApp.fetch(url, {
+    muteHttpExceptions: true
+  });
+
+  const data = JSON.parse(response.getContentText());
+
+  const frames = data.radar && data.radar.past;
+
+  if (!frames || frames.length === 0) {
+    return null;
+  }
+
+  const latest = frames[frames.length - 1];
+
+  const result = {
+    host: data.host,
+    path: latest.path,
+    time: latest.time
+  };
+
+  cache.put("rainviewer_latest", JSON.stringify(result), 300);
+
+  return result;
+}
